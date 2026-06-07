@@ -26,6 +26,7 @@ const modsRoot = ref('')
 const overview = ref(null)
 const loadError = ref('')
 const actionError = ref('')
+const editError = ref('')
 const currentVersion = ref('')
 const updateInfo = ref(null)
 const updateStatus = ref('')
@@ -569,6 +570,7 @@ function innerSegmentForFolder(folderName, layoutNormalized) {
 
 function openEdit(row) {
   actionError.value = ''
+  editError.value = ''
   editing.value = {
     folderName: row.folderName,
     newFolderName: folderOuterForEdit(row),
@@ -588,6 +590,7 @@ function closeEdit() {
 async function submitEdit() {
   if (!editing.value) return
   actionError.value = ''
+  editError.value = ''
   saving.value = true
   try {
     const inner = innerSegmentForFolder(editing.value.folderName, editing.value.layoutNormalized)
@@ -606,7 +609,7 @@ async function submitEdit() {
     closeEdit()
     await refreshMods()
   } catch (e) {
-    actionError.value = String(e)
+    editError.value = String(e)
   } finally {
     saving.value = false
   }
@@ -985,6 +988,7 @@ onMounted(async () => {
             <span>启用</span>
           </label>
         </div>
+        <div v-if="editError" class="msg err">{{ editError }}</div>
         <div class="row between">
           <button type="button" class="danger" :disabled="saving" @click="openDeleteConfirmFromEdit">
             删除此 Mod

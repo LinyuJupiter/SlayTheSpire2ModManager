@@ -83,6 +83,10 @@ func SaveEdits(modsRoot string, payload ModEditPayload) error {
 		if m.FolderName == payload.FolderName && m.ManifestFile == payload.ManifestFile {
 			continue
 		}
+		// 同一 slug 下的多版本目录共享 id，不算冲突。
+		if sameSlugVersionSiblings(payload.FolderName, m.FolderName) {
+			continue
+		}
 		if strings.EqualFold(m.Manifest.ID, newID) || m.Manifest.ID == newID {
 			return fmt.Errorf("id 已被其他 mod 使用: %s（%s / %s）", newID, m.FolderName, m.ManifestFile)
 		}

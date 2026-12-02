@@ -43,6 +43,11 @@ const updatePromptOpen = ref(false)
 const importError = ref('')
 const saving = ref(false)
 const importPath = ref('')
+const importSuccess = ref(null)
+const searchQuery = ref('')
+const modListSectionRef = ref(null)
+const highlightedModKey = ref('')
+let highlightTimer = null
 const editing = ref(null)
 /** 删除确认：null 关闭；含 folderName / manifestFile / modName */
 const deleteConfirm = ref(null)
@@ -219,6 +224,29 @@ const collapsedTableRows = computed(() => {
 function collapsedRowKey(item) {
   return item.normalizedGroup ? folderGroupKey(item.mod) : rowKey(item.mod)
 }
+
+function modMatchesTokens(mod, tokens) {
+  const fields = [
+    displayFolderLabel(mod),
+    mod.folderName,
+    mod.manifest?.id,
+    mod.manifest?.name,
+    mod.manifest?.author,
+    mod.manifest?.version,
+    mod.manifest?.description,
+  ].map((v) => String(v || '').toLowerCase())
+  return tokens.every((tok) => fields.some((f) => f.includes(tok)))
+}
+
+const filteredTableRows = computed(() => {
+  const raw = searchQuery.value.trim().toLowerCase()
+  if (!raw) return collapsedTableRows.value
+  const tokens = raw.split(/\s+/).filter(Boolean)
+  if (!tokens.length) return collapsedTableRows.value
+  return collapsedTableRows.value.filter((item) =>
+    item.groupMods.some((m) => modMatchesTokens(m, tokens))
+  )
+})
 
 function versionOptionsForGroup(anchorMod) {
   const mods = overview.value?.mods ?? []
@@ -658,6 +686,25 @@ async function onBrowseImport() {
   }
 }
 
+function closeImportSuccess() {
+  importSuccess.value = null
+}
+
+function locateImportedMod(mod) {
+  const query = (mod?.manifest?.id || mod?.manifest?.name || displayFolderLabel(mod) || '').trim()
+  searchQuery.value = query
+  const key = mod?.layoutNormalized ? folderGroupKey(mod) : rowKey(mod)
+  highlightedModKey.value = key
+  if (highlightTimer) clearTimeout(highlightTimer)
+  highlightTimer = setTimeout(() => {
+    highlightedModKey.value = ''
+  }, 3500)
+  importSuccess.value = null
+  nextTick(() => {
+    modListSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
+
 async function doImport() {
   importError.value = ''
   if (!importPath.value.trim()) {
@@ -666,9 +713,12 @@ async function doImport() {
   }
   saving.value = true
   try {
-    await ImportModArchive(importPath.value.trim())
+    const res = await ImportModArchive(importPath.value.trim())
     importPath.value = ''
     await refreshMods()
+    if (res?.mods?.length) {
+      importSuccess.value = res
+    }
   } catch (e) {
     importError.value = String(e)
   } finally {
@@ -720,16 +770,51 @@ onMounted(async () => {
 
     <section v-if="duplicateBanner" class="msg warn">{{ duplicateBanner }}</section>
 
-    <section class="card">
-      <div class="row spread">
-        <h2>已安装的 Mod</h2>
-        <button type="button" :disabled="saving" @click="refreshMods">刷新列表</button>
+    <section ref="modListSectionRef" class="card">
+      <div class="row spread mod-list-header">
+        <h2>
+          已安装的 Mod
+          <span v-if="overview && collapsedTableRows.length" class="mod-count">
+            {{
+              searchQuery.trim()
+                ? `${filteredTableRows.length} / ${collapsedTableRows.length}`
+                : `${collapsedTableRows.length}`
+            }}
+          </span>
+        </h2>
+        <div class="mod-toolbar">
+          <div v-if="overview && collapsedTableRows.length" class="search-box">
+            <input
+              v-model="searchQuery"
+              type="text"
+              class="search-input"
+              placeholder="搜索名称、ID、作者、文件夹、版本或描述…"
+              aria-label="搜索 Mod"
+              @keydown.esc="searchQuery = ''"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="search-clear"
+              title="清空搜索"
+              aria-label="清空搜索"
+              @click="searchQuery = ''"
+            >
+              ×
+            </button>
+          </div>
+          <button type="button" :disabled="saving" @click="refreshMods">刷新列表</button>
+        </div>
       </div>
       <div v-if="!overview && !loadError" class="muted">请先保存有效的游戏路径。</div>
       <div v-else-if="overview && overview.mods.length === 0" class="muted">
         未找到符合 manifest 格式的 mod（需包含 id、has_pck、has_dll、affects_gameplay 等字段的 JSON；已关闭的 mod 仅保留 *.json.bak 也会被识别）。
       </div>
-      <div v-else-if="overview && overview.mods.length" class="table-wrap">
+      <div v-else-if="overview && filteredTableRows.length === 0" class="search-empty">
+        <span class="muted">未找到与「{{ searchQuery.trim() }}」匹配的 Mod。</span>
+        <button type="button" @click="searchQuery = ''">清空搜索</button>
+      </div>
+      <div v-else-if="overview && filteredTableRows.length" class="table-wrap">
         <table class="grid">
           <colgroup>
             <col class="cw-folder" />
@@ -757,9 +842,12 @@ onMounted(async () => {
           </thead>
           <tbody>
             <tr
-              v-for="item in collapsedTableRows"
+              v-for="item in filteredTableRows"
               :key="collapsedRowKey(item)"
-              :class="{ dim: item.mod.disabled }"
+              :class="{
+                dim: item.mod.disabled,
+                'row-highlight': highlightedModKey && collapsedRowKey(item) === highlightedModKey,
+              }"
             >
               <td class="folder-cell cell-wrap">
                 <div class="folder-name mono">
@@ -1021,6 +1109,65 @@ onMounted(async () => {
             仅删除当前版本
           </button>
           <button type="button" class="danger" :disabled="saving" @click="runDelete(true)">删除全部版本</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="importSuccess" class="overlay overlay-front" @click.self="closeImportSuccess">
+      <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="import-success-title">
+        <h3 id="import-success-title">Mod 导入成功</h3>
+        <p class="muted">
+          压缩包 <code v-if="importSuccess.archiveName">{{ importSuccess.archiveName }}</code> 已完成导入，共导入
+          <strong>{{ importSuccess.mods.length }}</strong> 个 Mod：
+        </p>
+        <div class="import-result-list">
+          <div
+            v-for="(mod, idx) in importSuccess.mods"
+            :key="`${mod.folderName}-${mod.manifest?.id}-${idx}`"
+            class="import-result-item"
+          >
+            <div class="import-result-head">
+              <div class="import-result-title-wrap">
+                <span class="import-result-name">{{ mod.manifest?.name || mod.manifest?.id || '未命名 Mod' }}</span>
+                <span v-if="mod.manifest?.version" class="import-tag import-tag-ver">v{{ mod.manifest.version }}</span>
+              </div>
+              <div class="import-result-badges">
+                <span class="import-tag" :class="mod.mergedIntoExisting ? 'import-tag-merge' : 'import-tag-new'">
+                  {{ mod.mergedIntoExisting ? '并入已有目录' : '新建目录' }}
+                </span>
+                <span class="import-tag" :class="mod.disabled ? 'import-tag-off' : 'import-tag-on'">
+                  {{ mod.disabled ? '未启用（已有更高版本启用）' : '已启用' }}
+                </span>
+              </div>
+            </div>
+            <dl class="detail-dl import-result-dl">
+              <dt>Mod ID</dt>
+              <dd class="mono">{{ mod.manifest?.id || '-' }}</dd>
+              <dt>作者</dt>
+              <dd>{{ mod.manifest?.author || '-' }}</dd>
+              <dt>安装目录</dt>
+              <dd class="mono">{{ mod.folderName || mod.slugDir || '-' }}</dd>
+              <template v-if="mod.manifest?.description">
+                <dt>简介</dt>
+                <dd class="import-result-desc">{{ mod.manifest.description }}</dd>
+              </template>
+            </dl>
+            <div v-if="!mod.available" class="msg warn import-result-warn">
+              <div v-if="!mod.idUnique && mod.conflictWith?.length">
+                id 与 {{ mod.conflictWith.join('、') }} 重复
+              </div>
+              <div v-if="mod.missingDependencies?.length">
+                缺少依赖：{{ mod.missingDependencies.join('、') }}
+              </div>
+            </div>
+            <div class="row end tight">
+              <button type="button" @click="onOpenModFolder(openFolderTargetPath(mod))">打开文件夹</button>
+              <button type="button" class="primary" @click="locateImportedMod(mod)">在列表中定位</button>
+            </div>
+          </div>
+        </div>
+        <div class="row end">
+          <button type="button" @click="closeImportSuccess">关闭</button>
         </div>
       </div>
     </div>
@@ -1902,5 +2049,164 @@ button.danger-muted:hover:not(:disabled) {
 
 button.danger-muted:active:not(:disabled) {
   transform: scale(0.97);
+}
+.mod-list-header {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.mod-list-header h2 {
+  margin-bottom: 0;
+}
+.mod-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+}
+.mod-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 240px;
+}
+.search-box {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 420px;
+  min-width: 200px;
+}
+.search-input {
+  margin-top: 0 !important;
+  padding-right: 34px !important;
+}
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.7);
+  font-size: 1rem;
+  line-height: 1;
+  box-shadow: none;
+}
+.search-clear:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.2);
+  color: #fff;
+  transform: translateY(-50%);
+  box-shadow: none;
+}
+.search-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.4);
+  border: 1px dashed rgba(148, 163, 184, 0.22);
+}
+.search-empty .muted {
+  margin: 0;
+}
+.grid tbody tr.row-highlight td {
+  background: rgba(56, 189, 248, 0.16);
+  box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.35), inset 0 -1px 0 rgba(56, 189, 248, 0.35);
+}
+.import-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.import-result-item {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.import-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.import-result-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.import-result-name {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.import-result-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.import-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.import-tag-ver {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #7dd3fc;
+}
+.import-tag-new {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(129, 140, 248, 0.32);
+  color: #c7d2fe;
+}
+.import-tag-merge {
+  background: rgba(234, 179, 8, 0.14);
+  border-color: rgba(250, 204, 21, 0.32);
+  color: #fef08a;
+}
+.import-tag-on {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(74, 222, 128, 0.32);
+  color: #bbf7d0;
+}
+.import-tag-off {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+}
+.import-result-dl {
+  grid-template-columns: 92px 1fr;
+  margin-bottom: 10px;
+}
+.import-result-desc {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.88);
+}
+.import-result-warn {
+  margin-top: 0;
+  margin-bottom: 10px;
 }
 </style>

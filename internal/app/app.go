@@ -28,7 +28,6 @@ func tryAutoNormalizeMods(modsRoot string) {
 type App struct {
 	ctx               context.Context
 	cfg               config.Config
-	heyboxZip         []byte
 	version           string
 	aboutContent      string
 	updateMu          sync.Mutex
@@ -40,9 +39,9 @@ type App struct {
 	updateErr         string
 }
 
-// New 创建 App；heyboxZip 为嵌入的 Heybox 支持包字节（可为空则跳过解压）。
-func New(heyboxZip []byte, version string, aboutContent string) *App {
-	return &App{heyboxZip: heyboxZip, version: version, aboutContent: aboutContent}
+// New 创建 App。
+func New(version string, aboutContent string) *App {
+	return &App{version: version, aboutContent: aboutContent}
 }
 
 // Startup Wails 生命周期：加载配置并初始化 mods。
@@ -54,7 +53,6 @@ func (a *App) Startup(ctx context.Context) {
 	if strings.TrimSpace(a.cfg.GameExePath) != "" && validateExe(a.cfg.GameExePath) == nil {
 		modsRoot, err := mods.EnsureDirectory(a.cfg.GameExePath)
 		if err == nil {
-			_ = mods.EnsureHeyboxSupport(modsRoot, a.heyboxZip)
 			tryAutoNormalizeMods(modsRoot)
 		}
 	}
@@ -213,7 +211,7 @@ func validateExe(p string) error {
 	return nil
 }
 
-// SetGameExe 保存游戏 exe 路径并初始化 mods 目录与 Heybox 支持包。
+// SetGameExe 保存游戏 exe 路径并初始化 mods 目录。
 func (a *App) SetGameExe(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -228,9 +226,6 @@ func (a *App) SetGameExe(path string) error {
 	}
 	modsRoot, err := mods.EnsureDirectory(path)
 	if err != nil {
-		return err
-	}
-	if err := mods.EnsureHeyboxSupport(modsRoot, a.heyboxZip); err != nil {
 		return err
 	}
 	tryAutoNormalizeMods(modsRoot)
@@ -284,24 +279,25 @@ func (a *App) SaveModEdit(payload mods.ModEditPayload) error {
 }
 
 // ImportModArchive 从 zip/rar 导入 mod 到 mods 目录（按 manifest id 合并目录，不指定文件夹名）。
-func (a *App) ImportModArchive(archivePath string) error {
+func (a *App) ImportModArchive(archivePath string) (*mods.ImportResult, error) {
 	if strings.TrimSpace(a.cfg.GameExePath) == "" {
-		return fmt.Errorf("请先设置游戏路径")
+		return nil, fmt.Errorf("请先设置游戏路径")
 	}
 	modsRoot := filepath.Join(filepath.Dir(a.cfg.GameExePath), "mods")
 	if err := os.MkdirAll(modsRoot, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	tmp, cleanup, err := modarchive.ExtractArchiveToTemp(archivePath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer cleanup()
-	if err := mods.InstallFromExtractedTree(tmp, modsRoot); err != nil {
-		return err
+	installed, err := mods.InstallFromExtractedTree(tmp, modsRoot)
+	if err != nil {
+		return nil, err
 	}
 	tryAutoNormalizeMods(modsRoot)
-	return nil
+	return mods.BuildImportResult(archivePath, modsRoot, installed), nil
 }
 
 // DeleteModEntry 删除 mod：deleteEntireSlug 为 true 时删除整个 slug 目录；否则删除 manifest 所在版本目录（整文件夹）。

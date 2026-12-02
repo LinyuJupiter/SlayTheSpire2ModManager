@@ -17,9 +17,6 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-//go:embed assets/sts2-heybox-support.zip
-var heyboxSupportZip []byte
-
 //go:embed assets/app_version.json
 var versionJSON []byte
 
@@ -46,7 +43,7 @@ func main() {
 		os.Exit(update.RunHelper(os.Args[1:]))
 	}
 
-	application := app.New(heyboxSupportZip, loadVersion(), aboutMarkdown)
+	application := app.New(loadVersion(), aboutMarkdown)
 
 	err := wails.Run(&options.App{
 		Title:  "杀戮尖塔2 Mod 管理器",

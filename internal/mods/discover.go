@@ -7,30 +7,12 @@ import (
 	"strings"
 )
 
-const heyboxSupportSegment = "sts2-heybox-support"
-
-func relContainsHeybox(rel string) bool {
-	for _, seg := range strings.Split(filepath.ToSlash(rel), "/") {
-		if seg == heyboxSupportSegment {
-			return true
-		}
-	}
-	return false
-}
-
-// dirEntrySkipSubdir 是否应跳过该目录及其子树（. 开头、Heybox 支持包、符号链接目录）。
+// dirEntrySkipSubdir 是否应跳过该目录及其子树（. 开头、符号链接目录）。
 func dirEntrySkipSubdir(modsRoot, absPath string, d fs.DirEntry) bool {
 	if absPath == modsRoot {
 		return false
 	}
 	if strings.HasPrefix(d.Name(), ".") {
-		return true
-	}
-	rel, err := filepath.Rel(modsRoot, absPath)
-	if err != nil {
-		return true
-	}
-	if relContainsHeybox(rel) {
 		return true
 	}
 	if d.IsDir() && d.Type() != 0 && d.Type()&fs.ModeSymlink != 0 {

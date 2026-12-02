@@ -26,7 +26,7 @@ export function GetUIState():Promise<app.UIState>;
 
 export function GetUpdateDownloadState():Promise<app.UpdateDownloadState>;
 
-export function ImportModArchive(arg1:string):Promise<void>;
+export function ImportModArchive(arg1:string):Promise<mods.ImportResult>;
 
 export function InstallUpdate():Promise<void>;
 

@@ -61,22 +61,6 @@ export namespace app {
 
 export namespace mods {
 	
-	export class ModVersionRef {
-	    folderName: string;
-	    manifestFile: string;
-	    disabled: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new ModVersionRef(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.folderName = source["folderName"];
-	        this.manifestFile = source["manifestFile"];
-	        this.disabled = source["disabled"];
-	    }
-	}
 	export class ModManifest {
 	    id: string;
 	    name: string;
@@ -103,6 +87,105 @@ export namespace mods {
 	        this.has_dll = source["has_dll"];
 	        this.dependencies = source["dependencies"];
 	        this.affects_gameplay = source["affects_gameplay"];
+	    }
+	}
+	export class ImportedMod {
+	    folderName: string;
+	    slugDir: string;
+	    manifestFile: string;
+	    mergedIntoExisting: boolean;
+	    disabled: boolean;
+	    idUnique: boolean;
+	    conflictWith: string[];
+	    missingDependencies: string[];
+	    available: boolean;
+	    layoutNormalized: boolean;
+	    manifest: ModManifest;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportedMod(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folderName = source["folderName"];
+	        this.slugDir = source["slugDir"];
+	        this.manifestFile = source["manifestFile"];
+	        this.mergedIntoExisting = source["mergedIntoExisting"];
+	        this.disabled = source["disabled"];
+	        this.idUnique = source["idUnique"];
+	        this.conflictWith = source["conflictWith"];
+	        this.missingDependencies = source["missingDependencies"];
+	        this.available = source["available"];
+	        this.layoutNormalized = source["layoutNormalized"];
+	        this.manifest = this.convertValues(source["manifest"], ModManifest);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportResult {
+	    archiveName: string;
+	    mods: ImportedMod[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.archiveName = source["archiveName"];
+	        this.mods = this.convertValues(source["mods"], ImportedMod);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ModVersionRef {
+	    folderName: string;
+	    manifestFile: string;
+	    disabled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ModVersionRef(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folderName = source["folderName"];
+	        this.manifestFile = source["manifestFile"];
+	        this.disabled = source["disabled"];
 	    }
 	}
 	export class InstalledMod {

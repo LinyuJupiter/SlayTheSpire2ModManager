@@ -10,11 +10,11 @@ import (
 
 // InstallFromExtractedTree 将已解压到 extractedRoot 的目录树安装到 modsRoot：
 // 按 manifest id 合并到已有 slug 目录；新建时顶层文件夹名为 id（经合法化）；版本为子目录。
-func InstallFromExtractedTree(extractedRoot, modsRoot string) error {
+func InstallFromExtractedTree(extractedRoot, modsRoot string) ([]ImportedMod, error) {
 	modsRoot = filepath.Clean(modsRoot)
 	entries, err := os.ReadDir(extractedRoot)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var visible []os.DirEntry
 	for _, e := range entries {
@@ -24,7 +24,7 @@ func InstallFromExtractedTree(extractedRoot, modsRoot string) error {
 		visible = append(visible, e)
 	}
 	if len(visible) == 0 {
-		return errors.New("压缩包为空")
+		return nil, errors.New("压缩包为空")
 	}
 
 	var topDirs []os.DirEntry
@@ -36,35 +36,54 @@ func InstallFromExtractedTree(extractedRoot, modsRoot string) error {
 
 	// 经典：根下只有一个文件夹，mod 在该文件夹内
 	if len(visible) == 1 && len(topDirs) == 1 {
-		return installOneModTree(filepath.Join(extractedRoot, visible[0].Name()), modsRoot)
+		item, err := installOneModTree(filepath.Join(extractedRoot, visible[0].Name()), modsRoot)
+		if err != nil {
+			return nil, err
+		}
+		return []ImportedMod{item}, nil
 	}
 
 	// 根下多个并列文件夹：每个顶层文件夹内递归查找一份 mod（允许嵌套子目录）
 	if len(topDirs) >= 2 {
+		out := make([]ImportedMod, 0, len(topDirs))
 		for _, d := range topDirs {
 			from := filepath.Join(extractedRoot, d.Name())
-			if err := installOneModTree(from, modsRoot); err != nil {
-				return fmt.Errorf("文件夹 %q: %w", d.Name(), err)
+			item, err := installOneModTree(from, modsRoot)
+			if err != nil {
+				return nil, fmt.Errorf("文件夹 %q: %w", d.Name(), err)
 			}
+			out = append(out, item)
 		}
-		return nil
+		return out, nil
 	}
 
 	// 根下没有文件夹（仅散落 dll/json/pck 等）：整棵根当作一个 mod
 	if len(topDirs) == 0 {
-		return installOneModTree(extractedRoot, modsRoot)
+		item, err := installOneModTree(extractedRoot, modsRoot)
+		if err != nil {
+			return nil, err
+		}
+		return []ImportedMod{item}, nil
 	}
 
 	// 恰好一个子文件夹 + 根上还有其它文件：若根上能读到 manifest 则视为「平铺式」整包导入
 	if _, err := readFirstManifestInDir(extractedRoot); err == nil {
-		return installOneModTree(extractedRoot, modsRoot)
+		item, err := installOneModTree(extractedRoot, modsRoot)
+		if err != nil {
+			return nil, err
+		}
+		return []ImportedMod{item}, nil
 	}
 	// 否则 manifest 只在唯一子目录内
 	if len(topDirs) == 1 {
-		return installOneModTree(filepath.Join(extractedRoot, topDirs[0].Name()), modsRoot)
+		item, err := installOneModTree(filepath.Join(extractedRoot, topDirs[0].Name()), modsRoot)
+		if err != nil {
+			return nil, err
+		}
+		return []ImportedMod{item}, nil
 	}
 
-	return errors.New("无法识别的压缩包结构")
+	return nil, errors.New("无法识别的压缩包结构")
 }
 
 func existingSlugDirForModID(modsRoot, id string) (string, bool) {
@@ -183,44 +202,111 @@ func findModSourceDir(start string) (string, ModManifest, error) {
 	return "", ModManifest{}, errors.New("未在目录树中找到有效的 mod manifest（需在某一目录下放置 *.json）")
 }
 
-func installOneModTree(srcDir, modsRoot string) error {
+func installOneModTree(srcDir, modsRoot string) (ImportedMod, error) {
 	modRoot, man, err := findModSourceDir(srcDir)
 	if err != nil {
-		return fmt.Errorf("无法在目录内找到有效 mod manifest: %w", err)
+		return ImportedMod{}, fmt.Errorf("无法在目录内找到有效 mod manifest: %w", err)
 	}
 	if err := assertVersionNotInstalled(modsRoot, man.ID, man.Version); err != nil {
-		return err
+		return ImportedMod{}, err
 	}
 	slugDir, haveExisting := existingSlugDirForModID(modsRoot, man.ID)
 	if !haveExisting {
 		slugDir, err = allocTopLevelSlugForNewMod(modsRoot, man)
 		if err != nil {
-			return err
+			return ImportedMod{}, err
 		}
 	}
 	destAbs := filepath.Join(modsRoot, filepath.FromSlash(slugDir))
 	st, err := os.Stat(destAbs)
 	if os.IsNotExist(err) {
 		if err := os.MkdirAll(destAbs, 0o755); err != nil {
-			return err
+			return ImportedMod{}, err
 		}
 	} else if err != nil {
-		return err
+		return ImportedMod{}, err
 	} else if !st.IsDir() {
-		return fmt.Errorf("目标路径已存在且非目录: %s", slugDir)
+		return ImportedMod{}, fmt.Errorf("目标路径已存在且非目录: %s", slugDir)
 	}
 	verDir, err := uniqueChildUnder(destAbs, verCandidate(man))
 	if err != nil {
-		return err
+		return ImportedMod{}, err
 	}
 	target := filepath.Join(destAbs, verDir)
 	if _, err := os.Stat(target); err == nil {
-		return fmt.Errorf("版本目录已存在: %s/%s", slugDir, verDir)
+		return ImportedMod{}, fmt.Errorf("版本目录已存在: %s/%s", slugDir, verDir)
 	}
 	if err := os.MkdirAll(target, 0o755); err != nil {
-		return err
+		return ImportedMod{}, err
 	}
-	return copyPathRecursive(modRoot, target)
+	if err := copyPathRecursive(modRoot, target); err != nil {
+		return ImportedMod{}, err
+	}
+	return ImportedMod{
+		FolderName:         filepath.ToSlash(filepath.Join(slugDir, verDir)),
+		SlugDir:            slugDir,
+		MergedIntoExisting: haveExisting,
+		IDUnique:           true,
+		Available:          true,
+		LayoutNormalized:   true,
+		Manifest:           man,
+	}, nil
+}
+
+// BuildImportResult 在目录规范化后结合 ListInstalled 结果补全刚导入 mod 的最终路径与状态。
+func BuildImportResult(archivePath, modsRoot string, installed []ImportedMod) *ImportResult {
+	res := &ImportResult{
+		ArchiveName: filepath.Base(strings.TrimSpace(archivePath)),
+		Mods:        make([]ImportedMod, 0, len(installed)),
+	}
+	ov, err := ListInstalled(modsRoot)
+	var allMods []InstalledMod
+	if err == nil && ov != nil {
+		allMods = ov.Mods
+	}
+	for _, item := range installed {
+		if matched, ok := matchInstalledModAfterImport(allMods, item); ok {
+			slug := slugFirstSegment(matched.FolderName)
+			if slug == "" {
+				slug = item.SlugDir
+			}
+			item.FolderName = matched.FolderName
+			item.SlugDir = slug
+			item.ManifestFile = matched.ManifestFile
+			item.Disabled = matched.Disabled
+			item.IDUnique = matched.IDUnique
+			item.ConflictWith = matched.ConflictWith
+			item.MissingDependencies = matched.MissingDependencies
+			item.Available = matched.Available
+			item.LayoutNormalized = matched.LayoutNormalized
+			item.Manifest = matched.Manifest
+		}
+		res.Mods = append(res.Mods, item)
+	}
+	return res
+}
+
+func matchInstalledModAfterImport(allMods []InstalledMod, item ImportedMod) (InstalledMod, bool) {
+	targetFolder := filepath.ToSlash(item.FolderName)
+	for _, m := range allMods {
+		if filepath.ToSlash(m.FolderName) == targetFolder && m.Manifest.ID == item.Manifest.ID {
+			return m, true
+		}
+	}
+	itemVer := strings.TrimSpace(item.Manifest.Version)
+	for _, m := range allMods {
+		if m.Manifest.ID != item.Manifest.ID {
+			continue
+		}
+		mVer := strings.TrimSpace(m.Manifest.Version)
+		if itemVer == "" && mVer == "" {
+			return m, true
+		}
+		if versionsConsideredEqual(mVer, itemVer) || strings.EqualFold(mVer, itemVer) {
+			return m, true
+		}
+	}
+	return InstalledMod{}, false
 }
 
 func readFirstManifestInDir(dir string) (ModManifest, error) {

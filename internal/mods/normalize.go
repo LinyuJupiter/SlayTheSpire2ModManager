@@ -8,14 +8,6 @@ import (
 	"strings"
 )
 
-func shouldSkipNormalizePath(modsRoot, absPath string) bool {
-	rel, err := filepath.Rel(modsRoot, absPath)
-	if err != nil {
-		return true
-	}
-	return relContainsHeybox(rel)
-}
-
 // NormalizeLayout 将 mods 目录整理为「slug/版本目录」结构；同一目录多 mod 时，无主文件复制到各目标目录。
 func NormalizeLayout(modsRoot string) (*NormalizeReport, error) {
 	modsRoot = filepath.Clean(modsRoot)
@@ -37,9 +29,6 @@ func NormalizeLayout(modsRoot string) (*NormalizeReport, error) {
 		progress := false
 		for _, relKey := range dirs {
 			abs := filepath.Join(modsRoot, filepath.FromSlash(relKey))
-			if shouldSkipNormalizePath(modsRoot, abs) {
-				continue
-			}
 			discovered, err := findAllManifestsInFolder(abs)
 			if err != nil || len(discovered) == 0 {
 				continue

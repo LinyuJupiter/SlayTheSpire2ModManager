@@ -65,3 +65,24 @@ type NormalizeReport struct {
 	Skipped  []string `json:"skipped"`
 	Errors   []string `json:"errors"`
 }
+
+// ImportedMod 单次导入并经规范化后的 mod 信息摘要。
+type ImportedMod struct {
+	FolderName          string      `json:"folderName"`
+	SlugDir             string      `json:"slugDir"`
+	ManifestFile        string      `json:"manifestFile"`
+	MergedIntoExisting  bool        `json:"mergedIntoExisting"`
+	Disabled            bool        `json:"disabled"`
+	IDUnique            bool        `json:"idUnique"`
+	ConflictWith        []string    `json:"conflictWith"`
+	MissingDependencies []string    `json:"missingDependencies"`
+	Available           bool        `json:"available"`
+	LayoutNormalized    bool        `json:"layoutNormalized"`
+	Manifest            ModManifest `json:"manifest"`
+}
+
+// ImportResult 压缩包导入结果，供前端展示刚导入的 mod 信息。
+type ImportResult struct {
+	ArchiveName string        `json:"archiveName"`
+	Mods        []ImportedMod `json:"mods"`
+}

@@ -52,7 +52,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
+		BackgroundColour: &options.RGBA{R: 13, G: 15, B: 20, A: 1},
 		OnStartup:        application.Startup,
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,

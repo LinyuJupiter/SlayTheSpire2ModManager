@@ -1,39 +1,34 @@
 :root {
-  --app-bg-deep: #0b1220;
-  --app-bg-mid: #111c2e;
-  --app-accent-glow: rgba(56, 189, 248, 0.14);
-}
-
-html {
-  min-height: 100%;
-  background-color: var(--app-bg-deep);
-  background-image:
-    radial-gradient(ellipse 100% 70% at 50% -25%, var(--app-accent-glow), transparent 55%),
-    radial-gradient(ellipse 80% 50% at 100% 50%, rgba(99, 102, 241, 0.06), transparent 45%),
-    linear-gradient(180deg, var(--app-bg-deep) 0%, var(--app-bg-mid) 45%, #0d1526 100%);
-  text-align: center;
-  color: #e2e8f0;
-}
-
-body {
-  margin: 0;
-  color: #e2e8f0;
-  font-size: 15px;
-  font-family:
-    "Nunito",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "Roboto",
-    "Oxygen",
-    "Ubuntu",
-    "Cantarell",
-    "Fira Sans",
-    "Droid Sans",
-    "Helvetica Neue",
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  color-scheme: dark;
+  --mm-bg: #0d0f14;
+  --mm-panel: #14171f;
+  --mm-card: #191d27;
+  --mm-card-hover: #1e2330;
+  --mm-card-selected: #23201b;
+  --mm-well: #12151c;
+  --mm-border: rgba(255, 255, 255, 0.08);
+  --mm-border-strong: rgba(255, 255, 255, 0.15);
+  --mm-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 6px 16px rgba(0, 0, 0, 0.24);
+  --mm-shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 10px 24px rgba(0, 0, 0, 0.36);
+  --mm-shadow-modal: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 24px 60px rgba(0, 0, 0, 0.6);
+  --mm-text: #f3efe6;
+  --mm-text-muted: #9da3b0;
+  --mm-text-subtle: #6c7280;
+  --mm-accent: #e5a93c;
+  --mm-accent-hover: #eeb955;
+  --mm-accent-text: #f2c063;
+  --mm-accent-bg: rgba(229, 169, 60, 0.14);
+  --mm-accent-border: rgba(229, 169, 60, 0.44);
+  --mm-accent-fg: #171208;
+  --mm-teal: #62bfd0;
+  --mm-teal-bg: rgba(98, 191, 208, 0.12);
+  --mm-ok: #34c37b;
+  --mm-ok-bg: rgba(52, 195, 123, 0.14);
+  --mm-warn: #f5a524;
+  --mm-warn-bg: rgba(245, 165, 36, 0.14);
+  --mm-danger: #f36b6b;
+  --mm-danger-bg: rgba(243, 107, 107, 0.14);
+  --mm-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @font-face {
@@ -45,7 +40,35 @@ body {
     url("assets/fonts/nunito-v16-latin-regular.woff2") format("woff2");
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--mm-bg);
+  color: var(--mm-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-family:
+    "Nunito",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 #app {
-  min-height: 100vh;
+  height: 100%;
   text-align: left;
 }
